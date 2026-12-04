@@ -3,7 +3,7 @@
 
 {
     "name": "Web Customizer",
-    "version": "18.0.1.0.0",
+    "version": "18.0.1.0.1",
     "summary": "Upgrade-safe UI customization, exportable as a real addon",
     "category": "Tools",
     "license": "AGPL-3",
