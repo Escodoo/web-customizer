@@ -141,6 +141,77 @@ class TestCustomizationLedger(CustomizationCase):
         operation.write({"payload_field_name": "comment"})
         self.assertEqual(operation.payload.get("field_name"), "comment")
 
+    def test_copy_of_applied_operation_starts_as_draft(self):
+        bundle = self._create_bundle(
+            code="client_copy_applied",
+            operations=[
+                Command.create(
+                    {
+                        "type": "add_field",
+                        "sequence": 10,
+                        "model_id": self.partner_model.id,
+                        "payload": {
+                            "ttype": "char",
+                            "string": "Copy Me",
+                            "name": "x_cust_copy_me",
+                        },
+                    }
+                ),
+            ],
+        )
+        bundle.action_apply()
+        original = bundle.operation_ids
+        self.assertEqual(original.state, "applied")
+        field = original.generated_field_id
+        self.assertTrue(field)
+        copied = original.copy()
+        self.assertEqual(copied.bundle_id, bundle)
+        self.assertEqual(copied.state, "draft")
+        self.assertFalse(copied.broken_reason)
+        self.assertFalse(copied.generated_field_id)
+        self.assertEqual(copied.payload.get("name"), "x_cust_copy_me")
+        self.assertEqual(original.state, "applied")
+        self.assertEqual(original.generated_field_id, field)
+        # Apply only walks draft and broken, so the copy must be picked up
+        # and compiled into its own field. A second field with the same
+        # label warns in the log, which checklog-odoo treats as a failure.
+        copied.payload = dict(copied.payload, string="Copied Field")
+        bundle.action_apply()
+        self.assertEqual(copied.state, "applied")
+        self.assertEqual(copied.generated_field_id.field_description, "Copied Field")
+        self.assertNotEqual(copied.generated_field_id, field)
+        self.assertEqual(original.generated_field_id, field)
+
+    def test_copy_of_broken_operation_drops_the_reason(self):
+        bundle = self._create_bundle(
+            code="client_copy_broken",
+            operations=[
+                Command.create(
+                    {
+                        "type": "place_field",
+                        "sequence": 10,
+                        "model_id": self.partner_model.id,
+                        "view_id": self.form_view.id,
+                        "view_type": "form",
+                        "anchor_name": "no_such_field",
+                        "position": "after",
+                        "payload": {"field_name": "email"},
+                    }
+                ),
+            ],
+        )
+        bundle.action_apply()
+        original = bundle.operation_ids
+        self.assertEqual(original.state, "broken")
+        self.assertIn("no_such_field", original.broken_reason)
+        copied = original.copy()
+        self.assertEqual(copied.state, "draft")
+        self.assertFalse(copied.broken_reason)
+        self.assertFalse(copied.generated_view_id)
+        self.assertEqual(copied.anchor_name, "no_such_field")
+        self.assertEqual(original.state, "broken")
+        self.assertIn("no_such_field", original.broken_reason)
+
     def test_payload_ui_create_writes_json(self):
         bundle = self._create_bundle(code="client_payload_create")
         operation = self.env["customization.operation"].create(
