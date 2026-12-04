@@ -382,6 +382,11 @@ class CustomizationOperation(models.Model):
         string="Default Record",
         help="XML ID of the many2one default, for example base.main_company.",
     )
+    # A duplicate is a new intention. Copying "applied" would skip Apply,
+    # which only compiles draft and broken records, while the generated
+    # artifacts stay on the original. The copy would then export and
+    # health-check as if it had already been compiled. The broken reason
+    # belongs to that attempt, so it is not carried over either.
     state = fields.Selection(
         selection=[
             ("draft", "Draft"),
@@ -391,8 +396,9 @@ class CustomizationOperation(models.Model):
         ],
         default="draft",
         required=True,
+        copy=False,
     )
-    broken_reason = fields.Text()
+    broken_reason = fields.Text(copy=False)
     generated_view_id = fields.Many2one("ir.ui.view", ondelete="set null", copy=False)
     generated_field_id = fields.Many2one(
         "ir.model.fields", ondelete="set null", copy=False
